@@ -1,0 +1,224 @@
+/************************************************
+ MINI EFIS
+ Arduino Nano
+ ST7789 240x240
+
+0x68 MPU6050
+0x1E HMC5883L
+************************************************/
+
+#include <Wire.h>
+#include <SPI.h>
+
+#include <Adafruit_GFX.h>
+#include <Adafruit_ST7789.h>
+
+#include <MPU6050_tockn.h>
+
+#include <Adafruit_Sensor.h>
+#include <Adafruit_HMC5883_U.h>
+
+#define TFT_CS   10
+#define TFT_DC    9
+#define TFT_RST   8
+
+Adafruit_ST7789 tft =
+Adafruit_ST7789(TFT_CS, TFT_DC, TFT_RST);
+
+MPU6050 mpu(Wire);
+
+Adafruit_HMC5883_Unified mag =
+Adafruit_HMC5883_Unified(12345);
+
+float pitch = 0;
+float roll = 0;
+float heading = 0;
+
+void setup()
+{
+  Wire.begin();
+
+  tft.init(240,240);
+
+  tft.setRotation(1);
+
+  tft.fillScreen(ST77XX_BLACK);
+
+  mpu.begin();
+
+  tft.setCursor(20,20);
+  tft.print("Calibrando MPU");
+
+  mpu.calcGyroOffsets(true);
+
+  if(!mag.begin())
+  {
+    tft.fillScreen(ST77XX_BLACK);
+
+    tft.setCursor(30,100);
+    tft.setTextColor(ST77XX_RED);
+    tft.print("ERRO HMC5883L");
+
+    while(1);
+  }
+
+  delay(1000);
+}
+
+void loop()
+{
+  readMPU();
+  readCompass();
+
+  drawEFIS();
+
+  delay(30);
+}
+
+void readMPU()
+{
+  mpu.update();
+
+  pitch = -mpu.getAngleX();
+  roll  =  mpu.getAngleY();
+}
+
+void readCompass()
+{
+  sensors_event_t event;
+
+  mag.getEvent(&event);
+
+  float angle =
+  atan2(event.magnetic.y,
+        event.magnetic.x);
+
+  angle *= 180.0 / PI;
+
+  if(angle < 0)
+    angle += 360;
+
+  heading = angle;
+}
+
+void drawEFIS()
+{
+  tft.fillScreen(ST77XX_BLACK);
+
+  drawHorizon();
+
+  drawRollScale();
+
+  drawAircraft();
+
+  drawCompass();
+
+  drawData();
+}
+
+void drawHorizon()
+{
+  int centerX = 120;
+  int centerY = 110;
+
+  float rollRad =
+  roll * PI / 180.0;
+
+  int pitchOffset =
+  pitch * 2.0;
+
+  int x1 = -250;
+  int x2 = 250;
+
+  int y1 =
+  tan(rollRad) * x1;
+
+  int y2 =
+  tan(rollRad) * x2;
+
+  y1 += pitchOffset;
+  y2 += pitchOffset;
+
+  tft.fillRect(
+    0,
+    0,
+    240,
+    120,
+    ST77XX_CYAN);
+
+  tft.fillRect(
+    0,
+    120,
+    240,
+    120,
+    0xA145);
+
+  tft.drawLine(
+    centerX + x1,
+    centerY - y1,
+    centerX + x2,
+    centerY - y2,
+    ST77XX_WHITE);
+}
+
+void drawAircraft()
+{
+  int cx = 120;
+  int cy = 110;
+
+  uint16_t yellow =
+  ST77XX_YELLOW;
+
+  tft.drawFastHLine(
+    cx - 25,
+    cy,
+    50,
+    yellow);
+
+  tft.drawFastVLine(
+    cx,
+    cy - 12,
+    24,
+    yellow);
+
+  tft.fillTriangle(
+    cx - 6,
+    cy + 18,
+    cx + 6,
+    cy + 18,
+    cx,
+    cy + 4,
+    yellow);
+}
+
+void drawRollScale()
+{
+  int cx = 120;
+  int cy = 45;
+
+  int radius = 55;
+
+  for(int a=-60;a<=60;a+=15)
+  {
+    float rad =
+    a * PI / 180.0;
+
+    int x1 =
+    cx + sin(rad)*(radius-5);
+
+    int y1 =
+    cy - cos(rad)*(radius-5);
+
+    int x2 =
+    cx + sin(rad)*radius;
+
+    int y2 =
+    cy - cos(rad)*radius;
+
+    tft.drawLine(
+      x1,y1,
+      x2,y2,
+      ST77XX_WHITE);
+  }
+
+ 
